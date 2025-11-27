@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/minefield_bg"
+    android:padding="8dp">
+
+    <!-- Header avec compteurs -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginBottom="8dp">
+
+        <!-- Compteur de bombes -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="56dp"
+            android:layout_weight="1"
+            android:orientation="horizontal"
+            android:background="@color/mine_counter_bg"
+            android:gravity="center"
+            android:padding="8dp">
+
+            <TextView
+                android:id="@+id/tvMineCount"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="000"
+                android:textSize="20sp"
+                android:textStyle="bold"
+                android:textColor="@color/text_red"
+                android:fontFamily="monospace"
+                android:gravity="center" />
+        </LinearLayout>
+
+        <!-- Bouton mode -->
+        <Button
+            android:id="@+id/btnMode"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:text="🚩"
+            android:textSize="28sp"
+            android:layout_marginHorizontal="4dp"
+            android:background="@drawable/button_rounded"
+            android:padding="0dp" />
+
+        <!-- Bouton visage -->
+        <Button
+            android:id="@+id/btnFace"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:text="😊"
+            android:textSize="28sp"
+            android:layout_marginHorizontal="4dp"
+            android:background="@drawable/button_rounded"
+            android:padding="0dp" />
+
+        <!-- Timer -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="56dp"
+            android:layout_weight="1"
+            android:orientation="horizontal"
+            android:background="@color/timer_bg"
+            android:gravity="center"
+            android:padding="8dp">
+
+            <TextView
+                android:id="@+id/tvTimer"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="000"
+                android:textSize="20sp"
+                android:textStyle="bold"
+                android:textColor="@color/text_red"
+                android:fontFamily="monospace"
+                android:gravity="center" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Liste des joueurs -->
+    <TextView
+        android:id="@+id/tvPlayers"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Joueurs:"
+        android:textSize="14sp"
+        android:textColor="@color/text_black"
+        android:layout_marginBottom="8dp" />
+
+    <!-- Status et bouton commencer -->
+    <LinearLayout
+        android:id="@+id/llStatusContainer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:gravity="center"
+        android:layout_marginBottom="8dp">
+
+        <TextView
+            android:id="@+id/tvStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="En attente de joueurs..."
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:textColor="@color/text_primary"
+            android:gravity="center"
+            android:layout_marginBottom="8dp" />
+
+        <Button
+            android:id="@+id/btnStart"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Commencer"
+            android:textSize="16sp"
+            android:textColor="@color/button_text"
+            android:background="@drawable/button_rounded"
+            android:padding="12dp"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <!-- Grille de jeu avec zoom -->
+    <HorizontalScrollView
+        android:id="@+id/hsvGameGrid"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <ScrollView
+            android:id="@+id/svGameGrid"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true">
+
+            <LinearLayout
+                android:id="@+id/llGameGrid"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:gravity="center" />
+        </ScrollView>
+    </HorizontalScrollView>
+
+</LinearLayout>
+

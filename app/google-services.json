@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "48816165666",
+    "project_id": "demineur-multi",
+    "storage_bucket": "demineur-multi.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:48816165666:android:99f0508a2e376fba6f0b7b",
+        "android_client_info": {
+          "package_name": "com.example.demineur_multi"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB4J_6ddqRd10NXSx79LSnLuhNsxz1dAvY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

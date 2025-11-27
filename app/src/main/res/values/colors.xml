@@ -7,4 +7,29 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    
+    <!-- Démineur Modern Colors -->
+    <color name="minefield_bg">#F5F5F5</color>
+    <color name="cell_hidden">#E0E0E0</color>
+    <color name="cell_revealed">#FFFFFF</color>
+    <color name="cell_border_light">#FFFFFF</color>
+    <color name="cell_border_dark">#BDBDBD</color>
+    <color name="mine_counter_bg">#424242</color>
+    <color name="timer_bg">#424242</color>
+    <color name="primary_color">#2196F3</color>
+    <color name="primary_dark">#1976D2</color>
+    <color name="accent_color">#FF4081</color>
+    <color name="background_light">#FAFAFA</color>
+    <color name="text_primary">#212121</color>
+    <color name="text_secondary">#757575</color>
+    <color name="text_red">#F44336</color>
+    <color name="text_green">#4CAF50</color>
+    <color name="text_blue">#2196F3</color>
+    <color name="text_dark_blue">#1976D2</color>
+    <color name="text_brown">#795548</color>
+    <color name="text_cyan">#00BCD4</color>
+    <color name="text_purple">#9C27B0</color>
+    <color name="text_black">#212121</color>
+    <color name="button_bg">#2196F3</color>
+    <color name="button_text">#FFFFFF</color>
 </resources>

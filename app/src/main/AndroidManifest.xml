@@ -12,18 +12,23 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Demineur_multi">
         <activity
-            android:name=".MainActivity"
+            android:name=".MenuActivity"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-
-            <meta-data
-                android:name="android.app.lib_name"
-                android:value="demineur_multi" />
         </activity>
+        <activity
+            android:name=".GameActivity"
+            android:exported="false" />
+        <activity
+            android:name=".CreateGameActivity"
+            android:exported="false" />
+        <activity
+            android:name=".JoinGameActivity"
+            android:exported="false" />
     </application>
 
 </manifest>
