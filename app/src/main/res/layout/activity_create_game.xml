@@ -34,6 +34,16 @@
         android:layout_marginBottom="24dp"
         android:background="@drawable/edittext_rounded"
         android:textColor="@color/text_primary" />
+    <Button
+        android:id="@+id/btnCreate"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Créer la partie"
+        android:textSize="18sp"
+        android:textColor="@color/button_text"
+        android:background="@drawable/button_rounded"
+        android:padding="16dp"
+        android:layout_marginBottom="24dp" />
 
     <TextView
         android:layout_width="match_parent"
@@ -48,7 +58,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:inputType="number"
-        android:text="9"
+        android:text="50"
         android:textSize="18sp"
         android:padding="16dp"
         android:gravity="center"
@@ -69,7 +79,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:inputType="number"
-        android:text="9"
+        android:text="50"
         android:textSize="18sp"
         android:padding="16dp"
         android:gravity="center"
@@ -90,7 +100,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:inputType="number"
-        android:text="10"
+        android:text="500"
         android:textSize="18sp"
         android:padding="16dp"
         android:gravity="center"
@@ -98,15 +108,8 @@
         android:background="@drawable/edittext_rounded"
         android:textColor="@color/text_primary" />
 
-    <Button
-        android:id="@+id/btnCreate"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Créer la partie"
-        android:textSize="18sp"
-        android:textColor="@color/button_text"
-        android:background="@drawable/button_rounded"
-        android:padding="16dp" />
 
 </LinearLayout>
+
+
 

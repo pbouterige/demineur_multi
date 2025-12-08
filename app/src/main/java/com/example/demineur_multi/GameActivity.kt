@@ -3,11 +3,7 @@ package com.example.demineur_multi
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.MotionEvent
-import android.view.ScaleGestureDetector
 import android.view.View
-import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -16,10 +12,12 @@ import com.example.demineur_multi.model.Cell
 import com.example.demineur_multi.model.Game
 import com.example.demineur_multi.model.GameStatus
 import com.google.firebase.firestore.ListenerRegistration
+import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.random.Random
 
 class GameActivity : AppCompatActivity() {
     private lateinit var binding: ActivityGameBinding
@@ -32,8 +30,10 @@ class GameActivity : AppCompatActivity() {
     private var timerRunnable: Runnable? = null
     private var startTime: Long = 0
     private var isFlagMode = false // false = mode bombe, true = mode drapeau
-    private var scaleFactor = 1.0f
-    private var scaleGestureDetector: ScaleGestureDetector? = null
+
+    companion object {
+        private const val TAG = "GameActivity"
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,6 +58,10 @@ class GameActivity : AppCompatActivity() {
             isFlagMode = !isFlagMode
             updateModeButton()
         }
+
+        binding.minesweeperView.onCellInteraction = { row, col, isLongPress ->
+            onCellClick(row, col, isLongPress)
+        }
         
         // Mode bombe par défaut
         isFlagMode = false
@@ -66,63 +70,6 @@ class GameActivity : AppCompatActivity() {
         binding.btnStart.setOnClickListener {
             startGameWithButton()
         }
-
-        // Configuration du zoom et du scroll
-        var lastTouchX = 0f
-        var lastTouchY = 0f
-        var isScrolling = false
-        
-        scaleGestureDetector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
-            override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
-                isScrolling = false
-                return true
-            }
-            
-            override fun onScale(detector: ScaleGestureDetector): Boolean {
-                isScrolling = false
-                scaleFactor *= detector.scaleFactor
-                scaleFactor = scaleFactor.coerceIn(0.5f, 3.0f)
-                binding.llGameGrid.scaleX = scaleFactor
-                binding.llGameGrid.scaleY = scaleFactor
-                return true
-            }
-        })
-
-        val touchListener = View.OnTouchListener { _, event ->
-            scaleGestureDetector?.onTouchEvent(event)
-            
-            when (event.action) {
-                MotionEvent.ACTION_DOWN -> {
-                    lastTouchX = event.x
-                    lastTouchY = event.y
-                    isScrolling = false
-                    false
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    if (scaleGestureDetector?.isInProgress != true) {
-                        val dx = event.x - lastTouchX
-                        val dy = event.y - lastTouchY
-                        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
-                            isScrolling = true
-                            binding.hsvGameGrid.scrollBy((-dx).toInt(), 0)
-                            binding.svGameGrid.scrollBy(0, (-dy).toInt())
-                            lastTouchX = event.x
-                            lastTouchY = event.y
-                            true
-                        } else {
-                            false
-                        }
-                    } else {
-                        false
-                    }
-                }
-                else -> false
-            }
-        }
-
-        binding.llGameGrid.setOnTouchListener(touchListener)
-        binding.svGameGrid.setOnTouchListener(touchListener)
-        binding.hsvGameGrid.setOnTouchListener(touchListener)
 
         loadGame()
         startGameListener()
@@ -215,151 +162,83 @@ class GameActivity : AppCompatActivity() {
             }
         }
 
-        // Mettre à jour la grille
-        updateGrid()
+        // Mettre à jour la grille custom
+        binding.minesweeperView.setGameState(currentGame)
     }
 
-    private fun updateGrid() {
-        val currentGame = game ?: return
-        
-        try {
-            binding.llGameGrid.removeAllViews()
 
-            // Si la grille n'est pas encore initialisée, créer une grille vide
-            if (currentGame.cells.isEmpty() || currentGame.cells[0].isEmpty()) {
-                val cellSize = calculateCellSize(currentGame.cols)
-                for (row in 0 until currentGame.rows) {
-                    val rowLayout = LinearLayout(this)
-                    rowLayout.orientation = LinearLayout.HORIZONTAL
-                    rowLayout.layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    )
+    private fun ensureSafeFirstClick(
+        cells: MutableList<MutableList<Cell>>,
+        row: Int,
+        col: Int
+    ) {
+        if (cells.isEmpty() || cells[0].isEmpty()) return
 
-                    for (col in 0 until currentGame.cols) {
-                        val cell = Cell(row, col)
-                        val cellView = createCellView(cell, cellSize)
-                        rowLayout.addView(cellView)
-                    }
+        val rows = cells.size
+        val cols = cells[0].size
+        val protected = mutableSetOf<Pair<Int, Int>>()
 
-                    binding.llGameGrid.addView(rowLayout)
+        for (dr in -1..1) {
+            for (dc in -1..1) {
+                val r = row + dr
+                val c = col + dc
+                if (r in 0 until rows && c in 0 until cols) {
+                    protected.add(Pair(r, c))
                 }
-                return
             }
+        }
 
-            val cellSize = calculateCellSize(currentGame.cols)
+        var removedMines = 0
+        protected.forEach { (r, c) ->
+            val current = cells[r][c]
+            if (current.isMine) {
+                cells[r][c] = current.copy(isMine = false)
+                removedMines++
+            } else if (r == row && c == col && current.isMine.not()) {
+                cells[r][c] = current.copy(isMine = false)
+            }
+            if (current.isFlagged) {
+                cells[r][c] = cells[r][c].copy(isFlagged = false)
+            }
+        }
 
-            for (row in 0 until currentGame.rows) {
-                val rowLayout = LinearLayout(this)
-                rowLayout.orientation = LinearLayout.HORIZONTAL
-                rowLayout.layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                )
-
-                for (col in 0 until currentGame.cols) {
-                    val cell = currentGame.cells[row][col]
-                    val cellView = createCellView(cell, cellSize)
-                    rowLayout.addView(cellView)
+        val candidates = mutableListOf<Pair<Int, Int>>()
+        for (r in 0 until rows) {
+            for (c in 0 until cols) {
+                if (!protected.contains(Pair(r, c)) && !cells[r][c].isMine) {
+                    candidates.add(Pair(r, c))
                 }
-
-                binding.llGameGrid.addView(rowLayout)
-            }
-        } catch (e: OutOfMemoryError) {
-            Toast.makeText(this, "Grille trop grande pour la mémoire disponible", Toast.LENGTH_LONG).show()
-        } catch (e: Exception) {
-            Toast.makeText(this, "Erreur lors de la création de la grille: ${e.message}", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun calculateCellSize(cols: Int): Int {
-        val screenWidth = resources.displayMetrics.widthPixels
-        val padding = 32
-        val availableWidth = screenWidth - padding
-        // Pour les grandes grilles, réduire la taille des cellules
-        val baseSize = if (cols > 30) {
-            (availableWidth / cols).coerceAtMost(32)
-        } else {
-            (availableWidth / cols).coerceAtMost(48)
-        }
-        return baseSize.coerceAtLeast(20)
-    }
-
-    private fun createCellView(cell: Cell, size: Int): TextView {
-        val cellView = TextView(this)
-        val params = LinearLayout.LayoutParams(size, size)
-        params.setMargins(1, 1, 1, 1)
-        cellView.layoutParams = params
-        cellView.gravity = android.view.Gravity.CENTER
-        val textSize = if (size < 30) {
-            (size * 0.35f).coerceAtMost(10f)
-        } else {
-            (size * 0.4f).coerceAtMost(14f)
-        }
-        // Toujours définir la même taille de texte de base
-        cellView.textSize = textSize
-        cellView.setTypeface(null, android.graphics.Typeface.BOLD)
-        // Empêcher le changement de taille
-        cellView.minHeight = size
-        cellView.minWidth = size
-        cellView.maxHeight = size
-        cellView.maxWidth = size
-
-        if (cell.isRevealed) {
-            cellView.background = getDrawable(com.example.demineur_multi.R.drawable.cell_revealed)
-            if (cell.isMine) {
-                cellView.text = "💣"
-            } else if (cell.adjacentMines > 0) {
-                cellView.text = cell.adjacentMines.toString()
-                cellView.setTextColor(getNumberColor(cell.adjacentMines))
-            } else {
-                cellView.text = ""
-            }
-        } else {
-            cellView.background = getDrawable(com.example.demineur_multi.R.drawable.cell_background)
-            if (cell.isFlagged) {
-                // Utiliser un texte plus petit pour le drapeau mais garder la même taille de case
-                val flagTextSize = (size * 0.5f).coerceAtMost(16f)
-                cellView.textSize = flagTextSize
-                cellView.text = "🚩"
-            } else {
-                cellView.text = ""
             }
         }
 
-        cellView.setOnClickListener {
-            onCellClick(cell.row, cell.col, false)
+        if (removedMines > candidates.size) {
+            removedMines = candidates.size
         }
 
-        cellView.setOnLongClickListener {
-            onCellClick(cell.row, cell.col, true)
-            true
+        candidates.shuffle(Random(System.nanoTime()))
+        for (i in 0 until removedMines) {
+            val (r, c) = candidates[i]
+            cells[r][c] = cells[r][c].copy(isMine = true)
         }
 
-        return cellView
-    }
-
-    private fun getNumberColor(number: Int): Int {
-        return when (number) {
-            1 -> resources.getColor(com.example.demineur_multi.R.color.text_blue, null)
-            2 -> resources.getColor(com.example.demineur_multi.R.color.text_green, null)
-            3 -> resources.getColor(com.example.demineur_multi.R.color.text_red, null)
-            4 -> resources.getColor(com.example.demineur_multi.R.color.text_dark_blue, null)
-            5 -> resources.getColor(com.example.demineur_multi.R.color.text_brown, null)
-            6 -> resources.getColor(com.example.demineur_multi.R.color.text_cyan, null)
-            7 -> resources.getColor(com.example.demineur_multi.R.color.text_black, null)
-            8 -> resources.getColor(com.example.demineur_multi.R.color.text_purple, null)
-            else -> resources.getColor(com.example.demineur_multi.R.color.text_black, null)
+        for (r in 0 until rows) {
+            for (c in 0 until cols) {
+                val adjacent = GameEngine.calculateAdjacentMines(cells, r, c)
+                cells[r][c] = cells[r][c].copy(adjacentMines = adjacent)
+            }
         }
     }
 
     private fun onCellClick(row: Int, col: Int, isLongClick: Boolean) {
         val currentGame = game ?: return
 
+        Log.d(TAG, "onCellClick: row=$row col=$col isLongClick=$isLongClick isFlagMode=$isFlagMode")
+
         if (currentGame.status != GameStatus.PLAYING) return
 
         CoroutineScope(Dispatchers.IO).launch {
-            try {
+                try {
+                    Log.d(TAG, "Processing click on background thread: row=$row col=$col")
                 val updatedCells = currentGame.cells.map { row ->
                     row.map { it.copy() }.toMutableList()
                 }.toMutableList()
@@ -384,7 +263,16 @@ class GameActivity : AppCompatActivity() {
                                                 status = GameStatus.LOST,
                                                 endTime = System.currentTimeMillis()
                                             )
-                                            FirebaseService.updateGame(updatedGame)
+                                            // Optimistic local update: update UI first, then persist
+                                            game = updatedGame
+                                            withContext(Dispatchers.Main) { updateUI() }
+                                            try {
+                                                Log.d(TAG, "Updating game to Firestore (lost) id=${updatedGame.id}")
+                                                FirebaseService.updateGame(updatedGame)
+                                                Log.d(TAG, "Firestore update success (lost) id=${updatedGame.id}")
+                                            } catch (e: Exception) {
+                                                Log.e(TAG, "Firestore update failed (lost)", e)
+                                            }
                                             return@launch
                                         }
                                     }
@@ -393,68 +281,138 @@ class GameActivity : AppCompatActivity() {
                         }
                         
                         // Vérifier la victoire après révélation
-                        if (GameEngine.checkWin(updatedCells.map { it.toList() }, currentGame.totalMines)) {
-                            val updatedGame = currentGame.copy(
-                                cells = updatedCells,
-                                status = GameStatus.WON,
-                                endTime = System.currentTimeMillis()
-                            )
-                            FirebaseService.updateGame(updatedGame)
+                            if (GameEngine.checkWin(updatedCells.map { it.toList() }, currentGame.totalMines)) {
+                                val updatedGame = currentGame.copy(
+                                    cells = updatedCells,
+                                    status = GameStatus.WON,
+                                    endTime = System.currentTimeMillis()
+                                )
+                                // Optimistic local update
+                                game = updatedGame
+                                withContext(Dispatchers.Main) { updateUI() }
+                                try {
+                                    Log.d(TAG, "Updating game to Firestore (won) id=${updatedGame.id}")
+                                    FirebaseService.updateGame(updatedGame)
+                                    Log.d(TAG, "Firestore update success (won) id=${updatedGame.id}")
+                                } catch (e: Exception) {
+                                    Log.e(TAG, "Firestore update failed (won)", e)
+                                }
+                                return@launch
+                            }
+
+                            val updatedGame = currentGame.copy(cells = updatedCells)
+                            game = updatedGame
+                            withContext(Dispatchers.Main) { updateUI() }
+                            try {
+                                Log.d(TAG, "Updating game to Firestore (cells) id=${updatedGame.id}")
+                                FirebaseService.updateGame(updatedGame)
+                                Log.d(TAG, "Firestore update success (cells) id=${updatedGame.id}")
+                            } catch (e: Exception) {
+                                Log.e(TAG, "Firestore update failed (cells)", e)
+                            }
                             return@launch
-                        }
-                        
-                        val updatedGame = currentGame.copy(cells = updatedCells)
-                        FirebaseService.updateGame(updatedGame)
-                        return@launch
                     } else {
                         // Pas le bon nombre de drapeaux, ne rien faire
                         return@launch
                     }
                 }
                 
-                // Si ce n'est pas une case révélée avec le bon compte, gérer selon le mode
-                val shouldToggleFlag = isLongClick || isFlagMode
-                
-                if (shouldToggleFlag) {
-                    // Mode drapeau ou long click : toggle flag
-                    if (updatedCells[row][col].isRevealed) return@launch
-                    updatedCells[row][col] = updatedCells[row][col].copy(isFlagged = !updatedCells[row][col].isFlagged)
-                } else {
-                    // Mode bombe : révéler la case
+                var performedFirstSafety = false
+                val isRevealAction = isLongClick || !isFlagMode
+
+                if (isRevealAction) {
+                    if (!currentGame.firstSafeClickDone) {
+                        ensureSafeFirstClick(updatedCells, row, col)
+                        performedFirstSafety = true
+                    }
                     if (updatedCells[row][col].isFlagged || updatedCells[row][col].isRevealed) return@launch
-                    
+
                     GameEngine.revealCell(updatedCells, row, col)
-                    
+
                     if (updatedCells[row][col].isMine) {
                         // Perdu
                         val updatedGame = currentGame.copy(
                             cells = updatedCells,
                             status = GameStatus.LOST,
-                            endTime = System.currentTimeMillis()
+                            endTime = System.currentTimeMillis(),
+                            firstSafeClickDone = currentGame.firstSafeClickDone || performedFirstSafety
                         )
-                        FirebaseService.updateGame(updatedGame)
+                        // Optimistic local update
+                        game = updatedGame
+                        withContext(Dispatchers.Main) { updateUI() }
+                        try {
+                            Log.d(TAG, "Updating game to Firestore (mine hit) id=${updatedGame.id}")
+                            FirebaseService.updateGame(updatedGame)
+                            Log.d(TAG, "Firestore update success (mine hit) id=${updatedGame.id}")
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Firestore update failed (mine hit)", e)
+                        }
                         return@launch
                     }
-                    
+
                     // Vérifier la victoire
                     if (GameEngine.checkWin(updatedCells.map { it.toList() }, currentGame.totalMines)) {
                         val updatedGame = currentGame.copy(
                             cells = updatedCells,
                             status = GameStatus.WON,
-                            endTime = System.currentTimeMillis()
+                            endTime = System.currentTimeMillis(),
+                            firstSafeClickDone = currentGame.firstSafeClickDone || performedFirstSafety
                         )
-                        FirebaseService.updateGame(updatedGame)
+                        // Optimistic local update
+                        game = updatedGame
+                        withContext(Dispatchers.Main) { updateUI() }
+                        try {
+                            Log.d(TAG, "Updating game to Firestore (won after reveal) id=${updatedGame.id}")
+                            FirebaseService.updateGame(updatedGame)
+                            Log.d(TAG, "Firestore update success (won after reveal) id=${updatedGame.id}")
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Firestore update failed (won after reveal)", e)
+                        }
                         return@launch
                     }
+                } else {
+                    // Mode drapeau : toggle flag
+                    if (updatedCells[row][col].isRevealed) return@launch
+                    updatedCells[row][col] = updatedCells[row][col].copy(isFlagged = !updatedCells[row][col].isFlagged)
+                    // For flag toggles, persist only the single cell to reduce conflicts and latency
+                    val toggledCell = updatedCells[row][col]
+                    val updatedGamePartial = currentGame.copy(
+                        cells = updatedCells,
+                        firstSafeClickDone = currentGame.firstSafeClickDone || performedFirstSafety
+                    )
+                    // Optimistic local update
+                    game = updatedGamePartial
+                    withContext(Dispatchers.Main) { updateUI() }
+                    try {
+                        Log.d(TAG, "Updating single cell to Firestore (flag toggle) id=${currentGame.id} row=${toggledCell.row} col=${toggledCell.col} isFlagged=${toggledCell.isFlagged}")
+                        FirebaseService.updateCell(currentGame.id, toggledCell)
+                        Log.d(TAG, "Firestore update success (cell) id=${currentGame.id} row=${toggledCell.row} col=${toggledCell.col}")
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Firestore update failed (cell)", e)
+                    }
+                    return@launch
                 }
 
-                val updatedGame = currentGame.copy(cells = updatedCells)
-                FirebaseService.updateGame(updatedGame)
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(this@GameActivity, "Erreur: ${e.message}", Toast.LENGTH_SHORT).show()
+                val updatedGame = currentGame.copy(
+                    cells = updatedCells,
+                    firstSafeClickDone = currentGame.firstSafeClickDone || performedFirstSafety
+                )
+                // Optimistic local update for immediate responsiveness
+                game = updatedGame
+                withContext(Dispatchers.Main) { updateUI() }
+                try {
+                    Log.d(TAG, "Updating game to Firestore (final) id=${updatedGame.id}")
+                    FirebaseService.updateGame(updatedGame)
+                    Log.d(TAG, "Firestore update success (final) id=${updatedGame.id}")
+                } catch (e: Exception) {
+                    Log.e(TAG, "Firestore update failed (final)", e)
                 }
-            }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error in onCellClick processing", e)
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(this@GameActivity, "Erreur: ${e.message}", Toast.LENGTH_SHORT).show()
+                    }
+                }
         }
     }
 
@@ -509,7 +467,8 @@ class GameActivity : AppCompatActivity() {
                 val updatedGame = currentGame.copy(
                     cells = cells,
                     status = GameStatus.PLAYING,
-                    startTime = startTime
+                    startTime = startTime,
+                    firstSafeClickDone = false
                 )
 
                 FirebaseService.updateGame(updatedGame)
@@ -534,12 +493,11 @@ class GameActivity : AppCompatActivity() {
                     status = GameStatus.WAITING,
                     startTime = null,
                     endTime = null,
-                    lastActivity = System.currentTimeMillis()
+                    lastActivity = System.currentTimeMillis(),
+                    firstSafeClickDone = false
                 )
                 stopTimer()
-                scaleFactor = 1.0f
-                binding.llGameGrid.scaleX = 1.0f
-                binding.llGameGrid.scaleY = 1.0f
+                binding.minesweeperView.setGameState(resetGame)
                 CoroutineScope(Dispatchers.IO).launch {
                     FirebaseService.updateGame(resetGame)
                 }
@@ -549,6 +507,7 @@ class GameActivity : AppCompatActivity() {
     }
 
     private fun startTimer(startTimeMs: Long) {
+        stopTimer()
         startTime = startTimeMs
         timerHandler = Handler(Looper.getMainLooper())
         timerRunnable = object : Runnable {
@@ -562,17 +521,26 @@ class GameActivity : AppCompatActivity() {
     }
 
     private fun stopTimer() {
-        timerHandler?.removeCallbacks(timerRunnable!!)
+        timerRunnable?.let { runnable ->
+            timerHandler?.removeCallbacks(runnable)
+        }
         timerRunnable = null
+        timerHandler = null
     }
 
     private fun showGameOverDialog(won: Boolean) {
-        val message = if (won) "Félicitations ! Vous avez gagné !" else "Dommage ! Vous avez perdu !"
-        AlertDialog.Builder(this)
-            .setTitle(if (won) "Victoire !" else "Défaite")
-            .setMessage(message)
-            .setPositiveButton("OK", null)
-            .show()
+        // Only show a dialog on victory. For a loss, we update the UI but avoid popping
+        // a blocking dialog as requested.
+        if (won) {
+            val message = "Félicitations ! Vous avez gagné !"
+            AlertDialog.Builder(this)
+                .setTitle("Victoire !")
+                .setMessage(message)
+                .setPositiveButton("OK", null)
+                .show()
+        } else {
+            // For loss, keep the UI updated (handled elsewhere) but do not show a dialog.
+        }
     }
 
     override fun onDestroy() {

@@ -35,9 +35,9 @@ class CreateGameActivity : AppCompatActivity() {
 
     private fun createGame() {
         val gameName = binding.etGameName.text.toString().trim()
-        val rows = binding.etRows.text.toString().toIntOrNull() ?: 9
-        val cols = binding.etCols.text.toString().toIntOrNull() ?: 9
-        val mines = binding.etMines.text.toString().toIntOrNull() ?: 10
+        val rows = binding.etRows.text.toString().toIntOrNull() ?: 50
+        val cols = binding.etCols.text.toString().toIntOrNull() ?: 50
+        val mines = binding.etMines.text.toString().toIntOrNull() ?: 500
 
         if (gameName.isEmpty()) {
             Toast.makeText(this, "Veuillez entrer un nom de partie", Toast.LENGTH_SHORT).show()
@@ -79,4 +79,6 @@ class CreateGameActivity : AppCompatActivity() {
         }
     }
 }
+
+
 
