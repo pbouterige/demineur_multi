@@ -1,9 +1,9 @@
 {
   "_comment": "Ce fichier est un template. Remplacez-le par votre fichier google-services.json téléchargé depuis Firebase Console.",
   "project_info": {
-    "project_number": "YOUR_PROJECT_NUMBER",
-    "project_id": "YOUR_PROJECT_ID",
-    "storage_bucket": "YOUR_PROJECT_ID.appspot.com"
+      "project_number": "YOUR_PROJECT_NUMBER",
+      "project_id": "YOUR_PROJECT_ID",
+      "storage_bucket": "YOUR_PROJECT_ID.appspot.com"
   },
   "client": [
     {
@@ -27,5 +27,6 @@
     }
   ],
   "configuration_version": "1"
-}
+  }
+    "_comment": "Firebase removed — this template is kept for historical reference. The app now uses a local WebSocket server in `server/`."
 

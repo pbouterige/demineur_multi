@@ -37,8 +37,16 @@ data class Game(
 
     companion object {
         fun fromMap(map: Map<String, Any>): Game {
-            val rows = (map["rows"] as? Long)?.toInt() ?: 9
-            val cols = (map["cols"] as? Long)?.toInt() ?: 9
+            fun anyToInt(v: Any?, default: Int): Int {
+                return when (v) {
+                    is Number -> v.toInt()
+                    is String -> v.toIntOrNull() ?: default
+                    else -> default
+                }
+            }
+
+            val rows = anyToInt(map["rows"], 9)
+            val cols = anyToInt(map["cols"], 9)
 
             // Support both legacy list storage and new keyed-map storage for cells.
             val cellsList: List<Cell> = when (val raw = map["cells"]) {
@@ -59,12 +67,12 @@ data class Game(
                 }
             }
             
-            return Game(
+                return Game(
                 id = map["id"] as? String ?: "",
                 name = map["name"] as? String ?: "",
                 rows = rows,
                 cols = cols,
-                totalMines = (map["totalMines"] as? Long)?.toInt() ?: 10,
+                totalMines = anyToInt(map["totalMines"], 10),
                 cells = cells,
                 players = (map["players"] as? List<Map<String, Any>>)?.map { Player.fromMap(it) } ?: emptyList(),
                 status = GameStatus.valueOf(map["status"] as? String ?: "WAITING"),

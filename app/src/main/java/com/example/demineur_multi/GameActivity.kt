@@ -11,7 +11,7 @@ import com.example.demineur_multi.databinding.ActivityGameBinding
 import com.example.demineur_multi.model.Cell
 import com.example.demineur_multi.model.Game
 import com.example.demineur_multi.model.GameStatus
-import com.google.firebase.firestore.ListenerRegistration
+import com.example.demineur_multi.Registration
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +25,7 @@ class GameActivity : AppCompatActivity() {
     private var playerId: String = ""
     private var playerName: String = ""
     private var game: Game? = null
-    private var listenerRegistration: ListenerRegistration? = null
+    private var listenerRegistration: Registration? = null
     private var timerHandler: Handler? = null
     private var timerRunnable: Runnable? = null
     private var startTime: Long = 0
@@ -82,7 +82,7 @@ class GameActivity : AppCompatActivity() {
 
     private fun loadGame() {
         CoroutineScope(Dispatchers.IO).launch {
-            val loadedGame = FirebaseService.getGame(gameId)
+            val loadedGame = MultiplayerService.getGame(gameId)
             withContext(Dispatchers.Main) {
                 if (loadedGame != null) {
                     game = loadedGame
@@ -99,8 +99,44 @@ class GameActivity : AppCompatActivity() {
     }
 
     private fun startGameListener() {
-        listenerRegistration = FirebaseService.listenToGame(gameId) { updatedGame ->
+        listenerRegistration = MultiplayerService.listenToGame(gameId) { updatedGame ->
             if (updatedGame != null) {
+                val previous = game
+                // Quick diagnostics: compare previous and incoming to count differing cells
+                val diffCount = try {
+                    if (previous == null) {
+                        -1
+                    } else {
+                        var diffs = 0
+                        val rows = maxOf(previous.rows, updatedGame.rows)
+                        val cols = maxOf(previous.cols, updatedGame.cols)
+                        for (r in 0 until rows) {
+                            for (c in 0 until cols) {
+                                val prevCell = previous.cells.getOrNull(r)?.getOrNull(c)
+                                val newCell = updatedGame.cells.getOrNull(r)?.getOrNull(c)
+                                if (prevCell == null || newCell == null) {
+                                    if (prevCell != newCell) diffs++
+                                } else if (prevCell.isRevealed != newCell.isRevealed || prevCell.isFlagged != newCell.isFlagged || prevCell.adjacentMines != newCell.adjacentMines || prevCell.isMine != newCell.isMine) {
+                                    diffs++
+                                }
+                            }
+                        }
+                        diffs
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error computing diff", e)
+                    -2
+                }
+
+                Log.d(TAG, "Incoming server update: gameId=${updatedGame.id} status=${updatedGame.status} players=${updatedGame.players.size} diffCount=${diffCount}")
+
+                // Only apply the update if something meaningful changed.
+                // If diffCount is 0 (or close to it for small floating-point variations), skip redundant update.
+                if (diffCount == 0) {
+                    Log.d(TAG, "Skipping redundant update: no cell changes detected")
+                    return@listenToGame
+                }
+
                 val wasPlaying = game?.status == GameStatus.PLAYING
                 game = updatedGame
                 updateUI()
@@ -167,60 +203,52 @@ class GameActivity : AppCompatActivity() {
     }
 
 
-    private fun ensureSafeFirstClick(
-        cells: MutableList<MutableList<Cell>>,
-        row: Int,
-        col: Int
-    ) {
-        if (cells.isEmpty() || cells[0].isEmpty()) return
-
+    private fun ensureSafeFirstClick(cells: MutableList<MutableList<Cell>>, row: Int, col: Int) {
         val rows = cells.size
+        if (rows == 0) return
         val cols = cells[0].size
+
+        // Collect protected coordinates (3x3 around the first click)
         val protected = mutableSetOf<Pair<Int, Int>>()
-
-        for (dr in -1..1) {
-            for (dc in -1..1) {
-                val r = row + dr
-                val c = col + dc
-                if (r in 0 until rows && c in 0 until cols) {
-                    protected.add(Pair(r, c))
-                }
+        val rStart = (row - 1).coerceAtLeast(0)
+        val rEnd = (row + 1).coerceAtMost(rows - 1)
+        val cStart = (col - 1).coerceAtLeast(0)
+        val cEnd = (col + 1).coerceAtMost(cols - 1)
+        for (r in rStart..rEnd) {
+            for (c in cStart..cEnd) {
+                protected.add(Pair(r, c))
             }
         }
 
+        // Remove mines from protected area and remember how many we removed
         var removedMines = 0
-        protected.forEach { (r, c) ->
-            val current = cells[r][c]
-            if (current.isMine) {
-                cells[r][c] = current.copy(isMine = false)
+        for ((r, c) in protected) {
+            val cur = cells[r][c]
+            if (cur.isMine) {
+                cells[r][c] = cur.copy(isMine = false, isFlagged = false)
                 removedMines++
-            } else if (r == row && c == col && current.isMine.not()) {
-                cells[r][c] = current.copy(isMine = false)
-            }
-            if (current.isFlagged) {
-                cells[r][c] = cells[r][c].copy(isFlagged = false)
             }
         }
+        if (removedMines == 0) return
 
+        // Find candidate cells to place the removed mines (not protected and not already a mine)
         val candidates = mutableListOf<Pair<Int, Int>>()
         for (r in 0 until rows) {
             for (c in 0 until cols) {
-                if (!protected.contains(Pair(r, c)) && !cells[r][c].isMine) {
-                    candidates.add(Pair(r, c))
-                }
+                val p = Pair(r, c)
+                if (!protected.contains(p) && !cells[r][c].isMine) candidates.add(p)
             }
         }
-
-        if (removedMines > candidates.size) {
-            removedMines = candidates.size
-        }
+        if (candidates.isEmpty()) return
 
         candidates.shuffle(Random(System.nanoTime()))
-        for (i in 0 until removedMines) {
+        val toPlace = removedMines.coerceAtMost(candidates.size)
+        for (i in 0 until toPlace) {
             val (r, c) = candidates[i]
             cells[r][c] = cells[r][c].copy(isMine = true)
         }
 
+        // Recompute adjacent mine counts
         for (r in 0 until rows) {
             for (c in 0 until cols) {
                 val adjacent = GameEngine.calculateAdjacentMines(cells, r, c)
@@ -248,6 +276,7 @@ class GameActivity : AppCompatActivity() {
                     val flagsAround = countFlagsAround(updatedCells, row, col)
                     if (flagsAround == updatedCells[row][col].adjacentMines) {
                         // Révéler toutes les cases non révélées et non flaggées autour
+                        val revealedPositions = mutableListOf<Pair<Int, Int>>()
                         for (i in -1..1) {
                             for (j in -1..1) {
                                 if (i == 0 && j == 0) continue
@@ -255,9 +284,10 @@ class GameActivity : AppCompatActivity() {
                                 val c = col + j
                                 if (r in updatedCells.indices && c in updatedCells[0].indices) {
                                     if (!updatedCells[r][c].isRevealed && !updatedCells[r][c].isFlagged) {
-                                        GameEngine.revealCell(updatedCells, r, c)
+                                        val newly = GameEngine.revealCell(updatedCells, r, c)
+                                        revealedPositions.addAll(newly)
                                         if (updatedCells[r][c].isMine) {
-                                            // Perdu
+                                            // Perdu -> send full game
                                             val updatedGame = currentGame.copy(
                                                 cells = updatedCells,
                                                 status = GameStatus.LOST,
@@ -267,9 +297,9 @@ class GameActivity : AppCompatActivity() {
                                             game = updatedGame
                                             withContext(Dispatchers.Main) { updateUI() }
                                             try {
-                                                Log.d(TAG, "Updating game to Firestore (lost) id=${updatedGame.id}")
-                                                FirebaseService.updateGame(updatedGame)
-                                                Log.d(TAG, "Firestore update success (lost) id=${updatedGame.id}")
+                                                Log.d(TAG, "Updating game to server (lost) id=${updatedGame.id}")
+                                                MultiplayerService.updateGame(updatedGame)
+                                                Log.d(TAG, "Server update success (lost) id=${updatedGame.id}")
                                             } catch (e: Exception) {
                                                 Log.e(TAG, "Firestore update failed (lost)", e)
                                             }
@@ -279,38 +309,43 @@ class GameActivity : AppCompatActivity() {
                                 }
                             }
                         }
-                        
-                        // Vérifier la victoire après révélation
-                            if (GameEngine.checkWin(updatedCells.map { it.toList() }, currentGame.totalMines)) {
-                                val updatedGame = currentGame.copy(
-                                    cells = updatedCells,
-                                    status = GameStatus.WON,
-                                    endTime = System.currentTimeMillis()
-                                )
-                                // Optimistic local update
-                                game = updatedGame
-                                withContext(Dispatchers.Main) { updateUI() }
-                                try {
-                                    Log.d(TAG, "Updating game to Firestore (won) id=${updatedGame.id}")
-                                    FirebaseService.updateGame(updatedGame)
-                                    Log.d(TAG, "Firestore update success (won) id=${updatedGame.id}")
-                                } catch (e: Exception) {
-                                    Log.e(TAG, "Firestore update failed (won)", e)
-                                }
-                                return@launch
-                            }
 
-                            val updatedGame = currentGame.copy(cells = updatedCells)
+                        // Vérifier la victoire après révélation
+                        if (GameEngine.checkWin(updatedCells.map { it.toList() }, currentGame.totalMines)) {
+                            val updatedGame = currentGame.copy(
+                                cells = updatedCells,
+                                status = GameStatus.WON,
+                                endTime = System.currentTimeMillis()
+                            )
+                            // Optimistic local update
                             game = updatedGame
                             withContext(Dispatchers.Main) { updateUI() }
                             try {
-                                Log.d(TAG, "Updating game to Firestore (cells) id=${updatedGame.id}")
-                                FirebaseService.updateGame(updatedGame)
-                                Log.d(TAG, "Firestore update success (cells) id=${updatedGame.id}")
+                                Log.d(TAG, "Updating game to server (won) id=${updatedGame.id}")
+                                MultiplayerService.updateGame(updatedGame)
+                                Log.d(TAG, "Server update success (won) id=${updatedGame.id}")
                             } catch (e: Exception) {
-                                Log.e(TAG, "Firestore update failed (cells)", e)
+                                Log.e(TAG, "Firestore update failed (won)", e)
                             }
                             return@launch
+                        }
+
+                        // Send only changed cells to server to avoid clobbering other clients' changes
+                        if (revealedPositions.isNotEmpty()) {
+                            val distinct = revealedPositions.distinct()
+                            val updatedGamePartial = currentGame.copy(cells = updatedCells)
+                            game = updatedGamePartial
+                            withContext(Dispatchers.Main) { updateUI() }
+                                    try {
+                                        Log.d(TAG, "Updating ${distinct.size} revealed cells to server id=${currentGame.id}")
+                                        val cellList = distinct.map { (rr, rc) -> updatedCells[rr][rc] }
+                                        MultiplayerService.updateCells(currentGame.id, cellList)
+                                        Log.d(TAG, "Server update success (cells) id=${currentGame.id}")
+                                    } catch (e: Exception) {
+                                        Log.e(TAG, "Cell updates failed (auto-reveal)", e)
+                                    }
+                        }
+                        return@launch
                     } else {
                         // Pas le bon nombre de drapeaux, ne rien faire
                         return@launch
@@ -327,7 +362,7 @@ class GameActivity : AppCompatActivity() {
                     }
                     if (updatedCells[row][col].isFlagged || updatedCells[row][col].isRevealed) return@launch
 
-                    GameEngine.revealCell(updatedCells, row, col)
+                    val revealedPositions = GameEngine.revealCell(updatedCells, row, col)
 
                     if (updatedCells[row][col].isMine) {
                         // Perdu
@@ -341,15 +376,14 @@ class GameActivity : AppCompatActivity() {
                         game = updatedGame
                         withContext(Dispatchers.Main) { updateUI() }
                         try {
-                            Log.d(TAG, "Updating game to Firestore (mine hit) id=${updatedGame.id}")
-                            FirebaseService.updateGame(updatedGame)
-                            Log.d(TAG, "Firestore update success (mine hit) id=${updatedGame.id}")
+                            Log.d(TAG, "Updating game to server (mine hit) id=${updatedGame.id}")
+                                MultiplayerService.updateGame(updatedGame)
+                                Log.d(TAG, "Server update success (mine hit) id=${updatedGame.id}")
                         } catch (e: Exception) {
                             Log.e(TAG, "Firestore update failed (mine hit)", e)
                         }
                         return@launch
                     }
-
                     // Vérifier la victoire
                     if (GameEngine.checkWin(updatedCells.map { it.toList() }, currentGame.totalMines)) {
                         val updatedGame = currentGame.copy(
@@ -362,20 +396,45 @@ class GameActivity : AppCompatActivity() {
                         game = updatedGame
                         withContext(Dispatchers.Main) { updateUI() }
                         try {
-                            Log.d(TAG, "Updating game to Firestore (won after reveal) id=${updatedGame.id}")
-                            FirebaseService.updateGame(updatedGame)
-                            Log.d(TAG, "Firestore update success (won after reveal) id=${updatedGame.id}")
+                            Log.d(TAG, "Updating game to server (won after reveal) id=${updatedGame.id}")
+                            MultiplayerService.updateGame(updatedGame)
+                            Log.d(TAG, "Server update success (won after reveal) id=${updatedGame.id}")
                         } catch (e: Exception) {
                             Log.e(TAG, "Firestore update failed (won after reveal)", e)
                         }
                         return@launch
                     }
-                } else {
+
+                    // Send only revealed cells to server to avoid overwriting other clients
+                    if (revealedPositions.isNotEmpty()) {
+                        val distinct = revealedPositions.distinct()
+                        // Filter to only cells that actually differ from the original game state
+                        val changedCells = distinct.filter { (rr, rc) ->
+                            val prevCell = currentGame.cells.getOrNull(rr)?.getOrNull(rc)
+                            val newCell = updatedCells[rr][rc]
+                            prevCell == null || prevCell.isRevealed != newCell.isRevealed || prevCell.isFlagged != newCell.isFlagged || prevCell.adjacentMines != newCell.adjacentMines || prevCell.isMine != newCell.isMine
+                        }
+                        Log.d(TAG, "Updating ${changedCells.size} actually-changed cells (of ${distinct.size} distinct positions) to server id=${currentGame.id}")
+                        if (changedCells.isNotEmpty()) {
+                            val updatedGamePartial = currentGame.copy(cells = updatedCells, firstSafeClickDone = currentGame.firstSafeClickDone || performedFirstSafety)
+                            game = updatedGamePartial
+                            withContext(Dispatchers.Main) { updateUI() }
+                            try {
+                                val cellList = changedCells.map { (rr, rc) -> updatedCells[rr][rc] }
+                                MultiplayerService.updateCells(currentGame.id, cellList)
+                                Log.d(TAG, "Server update success (cells) id=${currentGame.id}")
+                            } catch (e: Exception) {
+                                Log.e(TAG, "Cell updates failed (reveal)", e)
+                            }
+                        }
+                        return@launch
+                    }
                     // Mode drapeau : toggle flag
                     if (updatedCells[row][col].isRevealed) return@launch
                     updatedCells[row][col] = updatedCells[row][col].copy(isFlagged = !updatedCells[row][col].isFlagged)
                     // For flag toggles, persist only the single cell to reduce conflicts and latency
                     val toggledCell = updatedCells[row][col]
+                        Log.d(TAG, "Toggling flag row=${toggledCell.row} col=${toggledCell.col} -> isFlagged=${toggledCell.isFlagged}")
                     val updatedGamePartial = currentGame.copy(
                         cells = updatedCells,
                         firstSafeClickDone = currentGame.firstSafeClickDone || performedFirstSafety
@@ -384,28 +443,12 @@ class GameActivity : AppCompatActivity() {
                     game = updatedGamePartial
                     withContext(Dispatchers.Main) { updateUI() }
                     try {
-                        Log.d(TAG, "Updating single cell to Firestore (flag toggle) id=${currentGame.id} row=${toggledCell.row} col=${toggledCell.col} isFlagged=${toggledCell.isFlagged}")
-                        FirebaseService.updateCell(currentGame.id, toggledCell)
-                        Log.d(TAG, "Firestore update success (cell) id=${currentGame.id} row=${toggledCell.row} col=${toggledCell.col}")
+                        Log.d(TAG, "Updating single cell to server (flag toggle) id=${currentGame.id} row=${toggledCell.row} col=${toggledCell.col} isFlagged=${toggledCell.isFlagged}")
+                        MultiplayerService.updateCell(currentGame.id, toggledCell)
+                        Log.d(TAG, "Server update success (cell) id=${currentGame.id} row=${toggledCell.row} col=${toggledCell.col}")
                     } catch (e: Exception) {
                         Log.e(TAG, "Firestore update failed (cell)", e)
                     }
-                    return@launch
-                }
-
-                val updatedGame = currentGame.copy(
-                    cells = updatedCells,
-                    firstSafeClickDone = currentGame.firstSafeClickDone || performedFirstSafety
-                )
-                // Optimistic local update for immediate responsiveness
-                game = updatedGame
-                withContext(Dispatchers.Main) { updateUI() }
-                try {
-                    Log.d(TAG, "Updating game to Firestore (final) id=${updatedGame.id}")
-                    FirebaseService.updateGame(updatedGame)
-                    Log.d(TAG, "Firestore update success (final) id=${updatedGame.id}")
-                } catch (e: Exception) {
-                    Log.e(TAG, "Firestore update failed (final)", e)
                 }
                 } catch (e: Exception) {
                     Log.e(TAG, "Error in onCellClick processing", e)
@@ -471,7 +514,7 @@ class GameActivity : AppCompatActivity() {
                     firstSafeClickDone = false
                 )
 
-                FirebaseService.updateGame(updatedGame)
+                                MultiplayerService.updateGame(updatedGame)
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     Toast.makeText(this@GameActivity, "Erreur: ${e.message}", Toast.LENGTH_SHORT).show()
@@ -499,7 +542,7 @@ class GameActivity : AppCompatActivity() {
                 stopTimer()
                 binding.minesweeperView.setGameState(resetGame)
                 CoroutineScope(Dispatchers.IO).launch {
-                    FirebaseService.updateGame(resetGame)
+                        MultiplayerService.updateGame(resetGame)
                 }
             }
             .setNegativeButton("Non", null)

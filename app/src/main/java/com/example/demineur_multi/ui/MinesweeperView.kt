@@ -128,6 +128,8 @@ class MinesweeperView @JvmOverloads constructor(
         // or when the grid becomes empty (explicit reset). Otherwise keep current zoom.
         val shouldReset = (oldRows != newRows) || (oldCols != newCols) || newRows == 0
 
+        Log.d(TAG, "setGameState: old=${oldRows}x${oldCols} new=${newRows}x${newCols} shouldReset=$shouldReset currentScale=$currentScale")
+
         if (shouldReset) {
             post {
                 resetTransform()
@@ -252,15 +254,21 @@ class MinesweeperView @JvmOverloads constructor(
     }
 
     private fun handleTap(x: Float, y: Float, longPress: Boolean) {
-        Log.d(TAG, "handleTap: x=$x y=$y longPress=$longPress")
+        Log.d(TAG, "handleTap: x=$x y=$y longPress=$longPress scale=$currentScale tx=$translationXValue ty=$translationYValue")
         // Suppress immediate panning for a short window after handling a tap
         ignoreMoveUntil = System.currentTimeMillis() + 200
         isPanning = false
         val point = floatArrayOf(x, y)
-        inverse.mapPoints(point)
+        // Ensure inverse matrix is up-to-date: compute it fresh from current transform
+        val currentInverse = Matrix()
+        if (!transform.invert(currentInverse)) {
+            Log.w(TAG, "Failed to invert transform matrix, treating tap as identity")
+            // If inversion fails, use the point as-is
+        }
+        currentInverse.mapPoints(point)
         val col = (point[0] / baseCellSize).toInt()
         val row = (point[1] / baseCellSize).toInt()
-        Log.d(TAG, "mapped to row=$row col=$col")
+        Log.d(TAG, "mapped to row=$row col=$col (point after inverse: x=${point[0]} y=${point[1]} baseCellSize=$baseCellSize)")
         if (row in cells.indices && col in cells[row].indices) {
             onCellInteraction?.invoke(row, col, longPress)
         }

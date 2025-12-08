@@ -42,7 +42,7 @@ class JoinGameActivity : AppCompatActivity() {
     private fun loadGames() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val games = FirebaseService.getAvailableGames()
+                val games = MultiplayerService.getAvailableGames()
                 withContext(Dispatchers.Main) {
                     if (games.isEmpty()) {
                         binding.rvGames.visibility = View.GONE
@@ -71,7 +71,7 @@ class JoinGameActivity : AppCompatActivity() {
 
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val success = FirebaseService.joinGame(game.id, player)
+                val success = MultiplayerService.joinGame(game.id, player)
                 withContext(Dispatchers.Main) {
                     if (success) {
                         val intent = Intent(this@JoinGameActivity, GameActivity::class.java)

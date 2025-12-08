@@ -54,30 +54,51 @@ object GameEngine {
     
     fun revealCell(cells: MutableList<MutableList<Cell>>, row: Int, col: Int): List<Pair<Int, Int>> {
         val revealed = mutableListOf<Pair<Int, Int>>()
-        
+
         if (row !in cells.indices || col !in cells[0].indices) return revealed
         if (cells[row][col].isRevealed || cells[row][col].isFlagged) return revealed
-        
+
+        // If clicked on a mine, reveal only that cell
+        if (cells[row][col].isMine) {
+            cells[row][col] = cells[row][col].copy(isRevealed = true)
+            revealed.add(Pair(row, col))
+            return revealed
+        }
+
+        // Use iterative BFS to avoid deep recursion and StackOverflowError
+        val queue = ArrayDeque<Pair<Int, Int>>()
+        // Mark as revealed immediately when enqueued to prevent re-enqueueing
         cells[row][col] = cells[row][col].copy(isRevealed = true)
+        queue.add(Pair(row, col))
         revealed.add(Pair(row, col))
-        
-        // Si c'est une mine, on s'arrête
-        if (cells[row][col].isMine) return revealed
-        
-        // Si pas de mines adjacentes, révéler récursivement les cases adjacentes
-        if (cells[row][col].adjacentMines == 0) {
-            for (i in -1..1) {
-                for (j in -1..1) {
-                    if (i == 0 && j == 0) continue
-                    val r = row + i
-                    val c = col + j
-                    if (r in cells.indices && c in cells[0].indices) {
-                        revealed.addAll(revealCell(cells, r, c))
+
+        while (queue.isNotEmpty()) {
+            val (r0, c0) = queue.removeFirst()
+
+            // If this cell has no adjacent mines, reveal neighbors
+            if (cells[r0][c0].adjacentMines == 0) {
+                for (i in -1..1) {
+                    for (j in -1..1) {
+                        if (i == 0 && j == 0) continue
+                        val r = r0 + i
+                        val c = c0 + j
+                        if (r in cells.indices && c in cells[0].indices) {
+                            val neigh = cells[r][c]
+                            if (!neigh.isRevealed && !neigh.isFlagged && !neigh.isMine) {
+                                // reveal and enqueue
+                                cells[r][c] = neigh.copy(isRevealed = true)
+                                revealed.add(Pair(r, c))
+                                // Only expand neighbors further if this neighbor has no adjacent mines
+                                if (cells[r][c].adjacentMines == 0) {
+                                    queue.add(Pair(r, c))
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
-        
+
         return revealed
     }
     

@@ -55,7 +55,18 @@
         android:textSize="18sp"
         android:textColor="@color/button_text"
         android:background="@drawable/button_rounded_secondary"
-        android:padding="16dp" />
+        android:padding="16dp"
+        android:layout_marginBottom="24dp" />
+
+    <Button
+        android:id="@+id/btnSettings"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="⚙️ Configurer serveur"
+        android:textSize="14sp"
+        android:textColor="@color/button_text"
+        android:background="@drawable/button_rounded_secondary"
+        android:padding="12dp" />
 
 </LinearLayout>
 

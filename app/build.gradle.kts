@@ -1,7 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
-    alias(libs.plugins.google.services)
+    // google services plugin removed (Firebase removed)
 }
 
 android {
@@ -40,10 +40,7 @@ android {
 }
 
 dependencies {
-    // Firebase
-    implementation(platform(libs.firebase.bom))
-    implementation(libs.firebase.firestore)
-    implementation(libs.firebase.auth)
+    // Firebase removed: using WebSocket server instead
 
     // AndroidX
     implementation(libs.androidx.core.ktx)
@@ -55,6 +52,9 @@ dependencies {
     
     // Coroutines
     implementation(libs.coroutines.android)
+    // WebSocket client + JSON
+    implementation("com.squareup.okhttp3:okhttp:4.11.0")
+    implementation("com.google.code.gson:gson:2.10.1")
     
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)

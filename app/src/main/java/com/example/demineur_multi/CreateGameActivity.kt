@@ -62,7 +62,7 @@ class CreateGameActivity : AppCompatActivity() {
 
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val gameId = FirebaseService.createGame(gameName, rows, cols, mines, player)
+                val gameId = MultiplayerService.createGame(gameName, rows, cols, mines, player)
                 withContext(Dispatchers.Main) {
                     val intent = Intent(this@CreateGameActivity, GameActivity::class.java)
                     intent.putExtra("GAME_ID", gameId)

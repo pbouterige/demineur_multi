@@ -1,6 +1,6 @@
 # Démineur Multijoueur
 
-Un jeu de démineur classique avec support multijoueur en ligne utilisant Firebase.
+Un jeu de démineur classique avec support multijoueur en ligne utilisant un serveur WebSocket local.
 
 ## Fonctionnalités
 
@@ -11,39 +11,22 @@ Un jeu de démineur classique avec support multijoueur en ligne utilisant Fireba
 - ✅ Sauvegarde automatique des parties
 - ✅ Nettoyage automatique des parties inactives (> 1 mois)
 
-## Configuration Firebase
+## Mode serveur WebSocket local
 
-### 1. Créer un projet Firebase
+L'application utilise désormais un serveur WebSocket local pour la synchronisation multijoueur. Pour développer et tester :
 
-1. Allez sur [Firebase Console](https://console.firebase.google.com/)
-2. Créez un nouveau projet ou utilisez un projet existant
-3. Ajoutez une application Android avec le package name : `com.example.demineur_multi`
+- Démarrez le serveur Node inclus dans `server/` :
 
-### 2. Télécharger google-services.json
-
-1. Dans la console Firebase, téléchargez le fichier `google-services.json`
-2. Placez-le dans le dossier `app/` du projet (au même niveau que `build.gradle.kts`)
-
-### 3. Activer Firestore
-
-1. Dans la console Firebase, allez dans "Firestore Database"
-2. Créez une base de données en mode "Test" (pour le développement)
-3. Configurez les règles de sécurité :
-
-```javascript
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /games/{gameId} {
-      allow read, write: if true; // Pour le développement - à sécuriser en production
-    }
-  }
-}
+```powershell
+cd server
+npm install
+npm start
 ```
 
-### 4. Activer l'authentification (optionnel)
+- Sur l'émulateur Android, l'adresse `10.0.2.2:8080` est utilisée par défaut.
+- Sur un appareil physique, mettez à jour `WebSocketService.SERVER_URL` avec l'IP de votre machine.
 
-Pour une version plus sécurisée, vous pouvez activer l'authentification anonyme dans Firebase.
+Les instructions Firebase ont été retirées : toute synchronisation passe par le serveur WebSocket local.
 
 ## Structure du projet
 
